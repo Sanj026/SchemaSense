@@ -129,7 +129,7 @@ async def connect_db(payload: dict):
                 "schema_text": schema_text,
                 "schema_struct": schema_struct,
                 "connection_id": None,
-                "db_type": "postgresql"
+                "db_type": "sqlite"
             }
         
         # CUSTOM DATABASE
@@ -193,10 +193,7 @@ async def generate_query(payload: dict):
         if connection_id and connection_id in ACTIVE_CONNECTIONS:
             engine = ACTIVE_CONNECTIONS[connection_id]
             # Infer dialect internally via engine
-            if engine.dialect.name == "mysql":
-                db_type = "mysql"
-            elif engine.dialect.name == "sqlite":
-                db_type = "sqlite"
+            db_type = engine.dialect.name
 
             schema_struct = extract_schema(engine)
             schema_lines = []
@@ -207,10 +204,10 @@ async def generate_query(payload: dict):
             schema_text = "\n".join(schema_lines)
         else:
             schema_text = get_demo_schema_text(db_type)
-            db_type = payload.get("db_type", "postgresql")
+            db_type = payload.get("db_type", "sqlite")
     else:
         # Fallback to payload extraction if provided for regenerating
-        db_type = payload.get("db_type", "postgresql")
+        db_type = payload.get("db_type", "sqlite")
     
     # VALIDATE QUESTION QUALITY FIRST
     question_quality = validate_question_quality(question)
