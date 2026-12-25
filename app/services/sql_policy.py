@@ -28,7 +28,7 @@ def execute_read_query(engine, sql: str, limit: int = 1000):
                 conn.exec_driver_sql("SET TRANSACTION READ ONLY")
                 conn.exec_driver_sql("SET LOCAL statement_timeout = '10s'")
             elif dialect == "mysql":
-                conn.exec_driver_sql("SET TRANSACTION READ ONLY")
+                conn.exec_driver_sql("START TRANSACTION READ ONLY")
             elif dialect == "sqlite":
                 conn.exec_driver_sql("PRAGMA query_only = ON")
             else:

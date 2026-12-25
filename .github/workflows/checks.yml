@@ -3,6 +3,25 @@ on: [push, pull_request]
 jobs:
   test:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: localtest
+        ports: ['5432:5432']
+        options: --health-cmd "pg_isready" --health-interval 5s --health-retries 15
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: localtest
+          MYSQL_DATABASE: demo
+          MYSQL_USER: demo
+          MYSQL_PASSWORD: localtest
+        ports: ['3306:3306']
+        options: --health-cmd "mysqladmin ping" --health-interval 5s --health-retries 20
+    env:
+      TEST_POSTGRES_URL: postgresql+psycopg2://postgres:localtest@127.0.0.1/postgres
+      TEST_MYSQL_URL: mysql+pymysql://demo:localtest@127.0.0.1/demo
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5

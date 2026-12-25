@@ -9,5 +9,5 @@ python-dotenv
 tenacity
 pandas
 uvicorn
-PyMySQL
+PyMySQL[rsa]
 psycopg2-binary
