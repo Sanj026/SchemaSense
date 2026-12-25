@@ -20,3 +20,13 @@ On macOS arm64 with Python 3.14, eight threads completed 200 generation and exec
 ## Application evidence
 
 A defensible project description is “Built a reproducible text-to-SQL diagnostic that exposed 28 executable semantic errors and demonstrated where aggregate checks still fail.” The remaining errors motivate a study of schema grounding. No claim of calibrated uncertainty, model accuracy, cost reduction or energy savings follows from this experiment.
+
+## Local integration verification
+
+Streamlit AppTest drove the offline demo through FastAPI TestClient, including generation and execution. PostgreSQL 16 reported a read-only transaction and MySQL 8.4 refused an insert in a disposable test table with the application parser disabled. These checks cover the execution helper. The UI test uses an in-process transport.
+
+## Live model pilot
+
+With a dedicated spend-limited OpenRouter key, run `python -m app.model_study --models MODEL_A MODEL_B`. This sends 16 synthetic requests with no retries. Enforce spending at the provider. The runner itself cannot cap billing. It emits one JSON report per model. Missing usage or cost stays null. Run only in an isolated environment for model-generated SQL.
+
+Four development cases estimate correctness by aggregate-check outcome using Laplace smoothing. Four separate test questions score those estimates with mean squared probability error (Brier score). Each candidate must match the scalar reference on three data variants. The split shares one synthetic schema. It is too small for reliable calibration or claims about unseen databases. Fixture tests validate the runner only. No live results or energy measurements are available.
