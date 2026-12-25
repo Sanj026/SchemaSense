@@ -14,7 +14,8 @@ from fastapi import Request
 from secrets import compare_digest
 from dotenv import load_dotenv
 from sqlalchemy import create_engine, text, inspect
-from sqlalchemy.engine import Engine
+from app.services.connections import Registry
+from contextlib import asynccontextmanager
 from typing import Dict, Any, List, Optional
 import os
 import re
@@ -36,7 +37,18 @@ from app.services.demo_database import demo_engine
 # INITIALIZATION
 # ------------------------------------------------------------------
 load_dotenv()
-app = FastAPI(title="SchemaSense API", version="1.0.0")
+ACTIVE_CONNECTIONS = Registry()
+
+
+@asynccontextmanager
+async def lifespan(app):
+    try:
+        yield
+    finally:
+        ACTIVE_CONNECTIONS.close()
+
+
+app = FastAPI(lifespan=lifespan, title="SchemaSense API", version="1.0.0")
 
 # CORS
 app.add_middleware(
@@ -59,7 +71,7 @@ async def authorize(request: Request, call_next):
 
 
 # Active connections
-ACTIVE_CONNECTIONS: Dict[str, Engine] = {}
+
 
 # ------------------------------------------------------------------
 # HELPER FUNCTIONS
@@ -153,7 +165,7 @@ def connect_db(payload: dict):
             conn.execute(text("SELECT 1"))
         
         connection_id = str(uuid.uuid4())
-        ACTIVE_CONNECTIONS[connection_id] = engine
+
         
         # Extract schema
         schema_struct = extract_schema(engine)
@@ -165,6 +177,7 @@ def connect_db(payload: dict):
             schema_lines.append(f"{table_name}({columns_str})")
         
         schema_text = "\n".join(schema_lines)
+        ACTIVE_CONNECTIONS.add(connection_id, engine)
         
         return {
             "success": True,
@@ -174,7 +187,9 @@ def connect_db(payload: dict):
             "db_type": db_type
         }
     
-    except Exception as e:
+    except Exception:
+        if "engine" in locals():
+            engine.dispose()
         return {"success": False, "error": "Operation failed"}
 
 
@@ -193,8 +208,10 @@ def generate_query(payload: dict):
     # Get schema
     schema_text = payload.get("schema", "")
     if not schema_text:
-        if connection_id and connection_id in ACTIVE_CONNECTIONS:
-            engine = ACTIVE_CONNECTIONS[connection_id]
+        if connection_id:
+            engine = ACTIVE_CONNECTIONS.get(connection_id)
+            if engine is None:
+                return {"type": "error", "error": "Expired connection"}
             # Infer dialect internally via engine
             db_type = engine.dialect.name
 

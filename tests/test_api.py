@@ -20,3 +20,19 @@ def test_workflow(monkeypatch):
 def test_aggregate():
     assert not consistent("average salary", "SELECT MAX(salary) FROM employees", "postgresql")
     assert consistent("average salary", "SELECT AVG(salary) FROM employees", "postgresql")
+
+def test_expiry_and_capacity():
+    from unittest.mock import Mock
+    from app.services.connections import Registry
+    import pytest
+
+    now = [0]
+    registry = Registry(ttl=5, capacity=1, clock=lambda: now[0])
+    engine = Mock()
+    registry.add("a", engine)
+    with pytest.raises(ValueError):
+        registry.add("b", Mock())
+    now[0] = 6
+    assert registry.get("a") is None
+    engine.dispose.assert_called_once()
+
