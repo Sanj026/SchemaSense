@@ -27,6 +27,6 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: pip install -r requirements-dev.txt
+      - run: pip install -r requirements-dev.txt -r requirements-frontend.txt
       - run: python -m pytest -q
       - run: ruff check app/services/sql_policy.py app/services/demo_database.py app/services/evaluation.py tests
