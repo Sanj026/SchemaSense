@@ -19,8 +19,7 @@ least-privilege database account. Parser checks cannot establish that
 arbitrary database functions are harmless. Apply server-side timeouts and
 resource limits appropriate to each database. Existing deployments must
 review and revoke access to the legacy execute_readonly_query function.
-The public API still needs authentication and connection lifecycle controls
-before exposure to untrusted users.
+A shared bearer key and a process-local registry support trusted single-operator use. Pools expire after 15 idle minutes on the next access. Capacity is 32. A production service needs per-user authorization, restricted connection destinations, and independent deployment testing.
 
 ## Evaluation limitations
 
