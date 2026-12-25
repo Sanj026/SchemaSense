@@ -27,6 +27,7 @@ from app.services.explanation_service import generate_sql_explanation
 from app.services.chart_relevance_service import analyze_chart_relevance
 from app.services.chart_explanation_service import generate_chart_explanation
 from app.services.schema_service import extract_schema
+from app.services.sql_policy import validate_read_query, execute_read_query
 
 # ------------------------------------------------------------------
 # INITIALIZATION
@@ -324,11 +325,11 @@ async def execute_query(payload: dict):
     if not sql:
         return {"success": False, "error": "SQL query is required"}
     
-    # Safety: only SELECT queries
-    if not sql.lower().strip().startswith(("select", "with")):
-        return {"success": False, "error": "Only SELECT queries are allowed for safety"}
-    
     try:
+        engine = ACTIVE_CONNECTIONS.get(connection_id) if connection_id else create_engine("sqlite:///app/demo.db")
+        if engine is None:
+            return {"success": False, "error": "Invalid or expired connection ID"}
+        validate_read_query(sql, engine.dialect.name)
         # DEMO DATABASE
         if not connection_id:
             # FIXED SCHEMA VALIDATION - Case insensitive comparison
@@ -351,12 +352,7 @@ async def execute_query(payload: dict):
                 }
             
             # Execute via local SQLite demo database directly
-            demo_engine = create_engine("sqlite:///app/demo.db")
-            with demo_engine.connect() as conn:
-                result = conn.execute(text(sql))
-                columns = result.keys()
-                rows = result.fetchall()
-                data = [dict(zip(columns, row)) for row in rows]
+            data = execute_read_query(engine, sql)
         
         # CUSTOM DATABASE
         else:
@@ -365,11 +361,7 @@ async def execute_query(payload: dict):
             
             engine = ACTIVE_CONNECTIONS[connection_id]
             
-            with engine.connect() as conn:
-                result = conn.execute(text(sql))
-                columns = result.keys()
-                rows = result.fetchall()
-                data = [dict(zip(columns, row)) for row in rows]
+            data = execute_read_query(engine, sql)
         
         # Generate explanation
         explanation = generate_sql_explanation(sql, question)

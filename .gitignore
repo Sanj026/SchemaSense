@@ -17,7 +17,7 @@ env/
 # SchemaSense Specific
 app/demo.db
 app/.pytest_cache/
-tests/
+.pytest_cache/
 experiments/
 etc/
 backup/
