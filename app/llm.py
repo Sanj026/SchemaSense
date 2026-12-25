@@ -267,7 +267,7 @@ def generate_sql_with_tracking(question: str, schema: str, db_type: str = "postg
         raise Exception("Empty SQL from Prem")
 
     except Exception:
-        return "SELECT 1 WHERE 1=0;", "fallback"
+        raise RuntimeError("All SQL generation providers failed") from None
 
 
 # ================== LEGACY ==================

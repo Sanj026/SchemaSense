@@ -28,6 +28,7 @@ from app.services.chart_relevance_service import analyze_chart_relevance
 from app.services.chart_explanation_service import generate_chart_explanation
 from app.services.schema_service import extract_schema
 from app.services.sql_policy import validate_read_query, execute_read_query
+from app.services.demo_database import demo_engine
 
 # ------------------------------------------------------------------
 # INITIALIZATION
@@ -69,91 +70,21 @@ def extract_tables_from_sql(sql: str) -> set:
     return {t.lower() for t in tables}  # Normalize to lowercase
 
 
-def get_demo_schema_text(db_type: str = "postgresql") -> str:
-    """Fetch schema from demo database"""
-    quote_char = '`' if db_type == "mysql" else '"'
-    if not supabase:
-        # Fallback schema
-        if db_type == "mysql":
-             return "artists(`ArtistId` integer, `Name` character varying)\nalbums(`AlbumId` integer, `Title` character varying, `ArtistId` integer)\ntracks(`TrackId` integer, `Name` character varying, `AlbumId` integer, `Milliseconds` integer, `UnitPrice` numeric)"
-        return 'artists("ArtistId" integer, "Name" character varying)\nalbums("AlbumId" integer, "Title" character varying, "ArtistId" integer)\ntracks("TrackId" integer, "Name" character varying, "AlbumId" integer, "Milliseconds" integer, "UnitPrice" numeric)'
-
-    
-    try:
-        tables_query = "SELECT tablename FROM pg_tables WHERE schemaname='public'"
-        tables_result = supabase.rpc("execute_readonly_query", {"query_text": tables_query}).execute()
-        
-        if not tables_result.data:
-            return ""
-        
-        schema_lines = []
-        
-        for table_row in tables_result.data:
-            table_name = table_row['tablename']
-            
-            columns_query = f"""
-                SELECT column_name, data_type
-                FROM information_schema.columns
-                WHERE table_schema='public' AND table_name='{table_name}'
-                ORDER BY ordinal_position
-            """
-            
-            columns_result = supabase.rpc("execute_readonly_query", {"query_text": columns_query}).execute()
-            
-            if columns_result.data:
-                # Double-quote column names so LLM sees exact casing
-                # e.g. "ArtistId" integer  -> LLM generates artists."ArtistId" (correct)
-                # without quotes: ArtistId integer -> LLM generates artists.ArtistId (fails)
-                columns_str = ", ".join(
-                    f'{quote_char}{col["column_name"]}{quote_char} {col["data_type"]}'
-                    for col in columns_result.data
-                )
-                schema_lines.append(f"{table_name}({columns_str})")
-        
-        return "\n".join(schema_lines)
-    
-    except Exception as e:
-        print(f"Error fetching schema: {e}")
-        return "artists(artist_id integer, name character varying)\nalbums(album_id integer, title character varying, artist_id integer)\ntracks(track_id integer, name character varying, album_id integer, milliseconds integer, unit_price numeric)"
+def get_demo_schema_text(db_type: str = "sqlite") -> str:
+    schema = get_demo_schema_struct()
+    return "\n".join(
+        f"{table}({', '.join(col['column'] for col in columns)})"
+        for table, columns in schema.items()
+    )
 
 
 def get_demo_schema_struct() -> Dict:
-    """Fetch demo schema as structured dict"""
-    if not supabase:
-        return {
-            "artists": [{"column": "artist_id", "type": "integer"}, {"column": "name", "type": "character varying"}],
-            "albums": [{"column": "album_id", "type": "integer"}, {"column": "title", "type": "character varying"}, {"column": "artist_id", "type": "integer"}],
-            "tracks": [{"column": "track_id", "type": "integer"}, {"column": "name", "type": "character varying"}, {"column": "album_id", "type": "integer"}]
-        }
-    
-    try:
-        tables_query = "SELECT tablename FROM pg_tables WHERE schemaname='public'"
-        tables_result = supabase.rpc("execute_readonly_query", {"query_text": tables_query}).execute()
-        
-        schema = {}
-        
-        for table_row in tables_result.data:
-            table_name = table_row['tablename']
-            
-            columns_query = f"""
-                SELECT column_name, data_type
-                FROM information_schema.columns
-                WHERE table_schema='public' AND table_name='{table_name}'
-                ORDER BY ordinal_position
-            """
-            
-            columns_result = supabase.rpc("execute_readonly_query", {"query_text": columns_query}).execute()
-            
-            schema[table_name] = [
-                {"column": col['column_name'], "type": col['data_type']}
-                for col in columns_result.data
-            ]
-        
-        return schema
-    
-    except Exception as e:
-        print(f"Error: {e}")
-        return {}
+    inspector = inspect(demo_engine())
+    return {
+        table: [{"column": col["name"], "type": str(col["type"])}
+                for col in inspector.get_columns(table)]
+        for table in inspector.get_table_names()
+    }
 
 
 def detect_db_type(connection_string: str) -> str:
@@ -254,7 +185,7 @@ async def generate_query(payload: dict):
         raise HTTPException(status_code=400, detail="Question is required")
     
     # Intialize database dialect detection
-    db_type = "postgresql"
+    db_type = "sqlite"
     
     # Get schema
     schema_text = payload.get("schema", "")
@@ -326,7 +257,7 @@ async def execute_query(payload: dict):
         return {"success": False, "error": "SQL query is required"}
     
     try:
-        engine = ACTIVE_CONNECTIONS.get(connection_id) if connection_id else create_engine("sqlite:///app/demo.db")
+        engine = ACTIVE_CONNECTIONS.get(connection_id) if connection_id else demo_engine()
         if engine is None:
             return {"success": False, "error": "Invalid or expired connection ID"}
         validate_read_query(sql, engine.dialect.name)
@@ -437,71 +368,16 @@ async def summarize_data(payload: dict):
 
 @app.get("/demo_preview")
 async def demo_preview():
-    """
-    Demo database preview - ALWAYS WORKS (fallback data)
-    """
-    # Fallback data (always works)
-    fallback_data = {
-        "success": True,
-        "tables": {
-            "artists": {
-                "columns": ["artist_id", "name"],
-                "preview": [
-                    {"artist_id": 1, "name": "The 1975"},
-                    {"artist_id": 2, "name": "Ricky Montgomery"},
-                    {"artist_id": 3, "name": "Ravyn Lenae"},
-                    {"artist_id": 4, "name": "Alanis Morissette"},
-                    {"artist_id": 5, "name": "Alice In Chains"}
-                ]
-            },
-            "albums": {
-                "columns": ["album_id", "title", "artist_id"],
-                "preview": [
-                    {"album_id": 1, "title":"Being Funny in a Foreign Language (2022)","": 1},
-                    {"album_id": 2, "title": "Montgomery Ricky (2016)", "artist_id": 2},
-                    {"album_id": 3, "title": "Hypnos", "artist_id": 2},
-                    {"album_id": 4, "title": "Let There Be Rock", "artist_id": 1},
-                    {"album_id": 5, "title": "Big Ones", "artist_id": 3}
-                ]
-            },
-            "tracks": {
-                "columns": ["track_id", "name", "album_id", "milliseconds", "unit_price"],
-                "preview": [
-                    {"track_id": 1, "name": "About You", "album_id": 1, "milliseconds": 343719},
-                    {"track_id": 2, "name": "Line Without a Hook", "album_id": 2, "milliseconds": 342562},
-                    {"track_id": 3, "name": "Love Me Not", "album_id": 3, "milliseconds": 230619},
-                    {"track_id": 4, "name": "Restless and Wild", "album_id": 3, "milliseconds": 252051, "unit_price": 0.99},
-                    {"track_id": 5, "name": "Princess of the Dawn", "album_id": 3, "milliseconds": 375418, "unit_price": 0.99}
-                ]
-            }
+    engine = demo_engine()
+    schema = get_demo_schema_struct()
+    tables = {
+        name: {
+            "columns": [col["column"] for col in columns],
+            "preview": execute_read_query(engine, f'SELECT * FROM "{name}"', 5),
         }
+        for name, columns in schema.items()
     }
-    
-    # Try real data from Supabase
-    if supabase:
-        try:
-            schema = get_demo_schema_struct()
-            
-            if schema:
-                tables_info = {}
-                
-                for table_name, columns in list(schema.items())[:3]:
-                    col_names = [col["column"] for col in columns]
-                    
-                    query = f"SELECT * FROM {table_name} LIMIT 5"
-                    result = supabase.rpc("execute_readonly_query", {"query_text": query}).execute()
-                    
-                    tables_info[table_name] = {
-                        "columns": col_names,
-                        "preview": result.data if result.data else []
-                    }
-                
-                return {"success": True, "tables": tables_info}
-        except:
-            pass
-    
-    # Return fallback
-    return fallback_data
+    return {"success": True, "tables": tables}
 
 
 @app.get("/suggest_queries")
@@ -581,7 +457,10 @@ async def regenerate_sql(payload: dict):
     db_type = payload.get("db_type", "postgresql")
     
     # Generate new SQL
-    sql, engine_used = generate_sql_with_tracking(question, schema, db_type)
+    try:
+        sql, engine_used = generate_sql_with_tracking(question, schema, db_type)
+    except RuntimeError:
+        return {"type": "error", "error": "SQL generation is currently unavailable"}
     
     # Calculate REALISTIC confidence
     confidence = calculate_realistic_confidence(sql, question, schema)

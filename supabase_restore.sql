@@ -70,14 +70,6 @@ INSERT INTO employees ("EmployeeId", "Name", "Salary", "DepartmentId") VALUES
 (2, 'Jane Smith', 90000.0, 1)
 ON CONFLICT ("EmployeeId") DO NOTHING;
 
--- 3. Create Helper Function for API Access
--- SchemaSense uses this RPC to execute read-only queries from the backend
-CREATE OR REPLACE FUNCTION execute_readonly_query(query_text TEXT)
-RETURNS SETOF JSON
-LANGUAGE plpgsql
-SECURITY DEFINER
-AS $$
-BEGIN
-    RETURN QUERY EXECUTE query_text;
-END;
-$$;
+-- The application requires a restricted database role for query execution.
+-- Existing deployments must separately review and revoke access to any legacy
+-- execute_readonly_query(text) SECURITY DEFINER function.
