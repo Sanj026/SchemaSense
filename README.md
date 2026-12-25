@@ -1,5 +1,10 @@
 # SchemaSense: Natural Language to SQL Analytics Platform
 
+Development is in progress. See [engineering notes](docs/engineering.md)
+for the current safety controls, local checks and evaluation limitations.
+The included retrieval and routing policies are experimental. Benchmark
+results are required before making accuracy or efficiency claims.
+
 SchemaSense is a production-ready **Natural Language to SQL (NL2SQL)** platform that empowers users to query databases using plain English. It bridges the gap between complex database schemas and business insights by automatically generating, validating, and visualizing SQL queries.
 
 ## 🚀 Features
