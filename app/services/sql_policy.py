@@ -7,7 +7,7 @@ from sqlalchemy import text
 def validate_read_query(sql: str, dialect: str) -> None:
     """Reject unsupported statements before database execution."""
     try:
-        statements = sqlglot.parse(sql, read=dialect)
+        statements = sqlglot.parse(sql, read="postgres" if dialect == "postgresql" else dialect)
     except sqlglot.errors.ParseError as exc:
         raise ValueError("Invalid SQL syntax") from exc
     if len(statements) != 1 or not isinstance(statements[0], exp.Query):

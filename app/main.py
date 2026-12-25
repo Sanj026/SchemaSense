@@ -9,7 +9,9 @@ Created on Tue Feb  3 14:00:19 2026
 
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
-from supabase import create_client, Client
+from app.services.answer import answer
+from fastapi import Request
+from secrets import compare_digest
 from dotenv import load_dotenv
 from sqlalchemy import create_engine, text, inspect
 from sqlalchemy.engine import Engine
@@ -45,15 +47,16 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# Supabase connection
-SUPABASE_URL = os.getenv("SUPABASE_URL")
-SUPABASE_KEY = os.getenv("SUPABASE_KEY")
+@app.middleware("http")
+async def authorize(request: Request, call_next):
+    from fastapi.responses import JSONResponse
+    key = os.getenv("SCHEMASENSE_API_KEY")
+    if key and not compare_digest(request.headers.get("Authorization", ""), "Bearer " + key):
+        return JSONResponse({"error": "Unauthorized"}, status_code=401)
+    if not key and request.client and request.client.host not in {"127.0.0.1", "::1", "testclient"}:
+        return JSONResponse({"error": "Set SCHEMASENSE_API_KEY for remote use"}, status_code=403)
+    return await call_next(request)
 
-if SUPABASE_URL and SUPABASE_KEY:
-    supabase: Client = create_client(SUPABASE_URL, SUPABASE_KEY)
-else:
-    supabase = None
-    print("⚠️  WARNING: Supabase not configured. Demo features will use fallback data.")
 
 # Active connections
 ACTIVE_CONNECTIONS: Dict[str, Engine] = {}
@@ -116,7 +119,7 @@ def root():
 
 
 @app.post("/connect_db")
-async def connect_db(payload: dict):
+def connect_db(payload: dict):
     """Connect to database - SUPPORTS PostgreSQL, MySQL, SQLite"""
     try:
         # DEMO DATABASE
@@ -172,11 +175,11 @@ async def connect_db(payload: dict):
         }
     
     except Exception as e:
-        return {"success": False, "error": str(e)}
+        return {"success": False, "error": "Operation failed"}
 
 
 @app.post("/generate")
-async def generate_query(payload: dict):
+def generate_query(payload: dict):
     """Generate SQL from natural language"""
     question = payload.get("question", "").strip()
     connection_id = payload.get("connection_id")
@@ -227,22 +230,15 @@ async def generate_query(payload: dict):
     elif "mysql" in db_type and '"' in schema_text:
          schema_text = schema_text.replace('"', "`")
 
-    # Generate SQL
     try:
-        sql, engine_used = generate_sql_with_tracking(question, schema_text, db_type)
-        
-        return {
-            "type": "sql",
-            "sql": sql,
-            "engine": engine_used
-        }
-    
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"SQL generation failed: {str(e)}")
+        return answer(question, schema_text, db_type, not connection_id,
+                      generate_sql_with_tracking, os.getenv("SCHEMASENSE_OFFLINE") == "1")
+    except Exception:
+        return {"type": "error", "error": "Generation or validation failed"}
 
 
 @app.post("/execute")
-async def execute_query(payload: dict):
+def execute_query(payload: dict):
     """
     Execute SQL query - FIXED SCHEMA VALIDATION
     """
@@ -258,47 +254,15 @@ async def execute_query(payload: dict):
         if engine is None:
             return {"success": False, "error": "Invalid or expired connection ID"}
         validate_read_query(sql, engine.dialect.name)
-        # DEMO DATABASE
-        if not connection_id:
-            # FIXED SCHEMA VALIDATION - Case insensitive comparison
-            schema_text = get_demo_schema_text()
-            existing_tables = {
-                line.split("(")[0].strip().lower()  # FIXED: Added .strip().lower()
-                for line in schema_text.split("\n") 
-                if line.strip() and "(" in line
-            }
-            
-            used_tables = extract_tables_from_sql(sql)  # Already returns lowercase
-            invalid_tables = used_tables - existing_tables
-            
-            if invalid_tables:
-                return {
-                    "success": False,
-                    "type": "invalid_schema",
-                    "error": f"Tables do not exist: {', '.join(invalid_tables)}",
-                    "available_tables": sorted(list(existing_tables))
-                }
-            
-            # Execute via local SQLite demo database directly
-            data = execute_read_query(engine, sql)
-        
-        # CUSTOM DATABASE
-        else:
-            if connection_id not in ACTIVE_CONNECTIONS:
-                return {"success": False, "error": "Invalid or expired connection ID"}
-            
-            engine = ACTIVE_CONNECTIONS[connection_id]
-            
-            data = execute_read_query(engine, sql)
-        
+        data = execute_read_query(engine, sql)
         # Generate explanation
-        explanation = generate_sql_explanation(sql, question)
+        explanation = ("Local query result" if os.getenv("SCHEMASENSE_OFFLINE") == "1" else generate_sql_explanation(sql, question))
         
         # Analyze chart relevance
         chart_info = analyze_chart_relevance(sql, data)
         
         # Generate chart explanation if relevant
-        if chart_info.get("is_relevant"):
+        if chart_info.get("is_relevant") and os.getenv("SCHEMASENSE_OFFLINE") != "1":
             chart_info["insight"] = generate_chart_explanation(
                 sql=sql,
                 chart_type=chart_info.get("chart_type", "auto"),
@@ -314,11 +278,11 @@ async def execute_query(payload: dict):
         }
     
     except Exception as e:
-        return {"success": False, "error": str(e)}
+        return {"success": False, "error": "Operation failed"}
 
 
 @app.post("/summarize_data")
-async def summarize_data(payload: dict):
+def summarize_data(payload: dict):
     """PHASE 2: Generate statistical summary"""
     try:
         data = payload.get("data", [])
@@ -360,11 +324,11 @@ async def summarize_data(payload: dict):
         return {"success": True, "summary": summary}
     
     except Exception as e:
-        return {"success": False, "error": str(e)}
+        return {"success": False, "error": "Operation failed"}
 
 
 @app.get("/demo_preview")
-async def demo_preview():
+def demo_preview():
     engine = demo_engine()
     schema = get_demo_schema_struct()
     tables = {
@@ -378,7 +342,7 @@ async def demo_preview():
 
 
 @app.get("/suggest_queries")
-async def suggest_queries():
+def suggest_queries():
     """PHASE 2: Smart query suggestions"""
     try:
         schema = get_demo_schema_struct()
@@ -400,11 +364,11 @@ async def suggest_queries():
         return {"success": True, "queries": suggestions[:5]}
     
     except Exception as e:
-        return {"success": False, "error": str(e)}
+        return {"success": False, "error": "Operation failed"}
 
 
 @app.post("/export_csv")
-async def export_csv(payload: dict):
+def export_csv(payload: dict):
     """PHASE 2: Export query results to CSV"""
     try:
         data = payload.get("data", [])
@@ -426,52 +390,16 @@ async def export_csv(payload: dict):
         }
     
     except Exception as e:
-        return {"success": False, "error": str(e)}
+        return {"success": False, "error": "Operation failed"}
 
 
 
 @app.post("/regenerate_sql")
-async def regenerate_sql(payload: dict):
-    """PHASE 2: Regenerate SQL with IMPROVED confidence scoring"""
-    question = payload.get("question", "").strip()
-    schema = payload.get("schema", "")
-    previous_sql = payload.get("previous_sql", "")
-    
-    if not question:
-        raise HTTPException(status_code=400, detail="Question is required")
-    
-    # VALIDATE QUESTION QUALITY FIRST
-    question_quality = validate_question_quality(question)
-    
-    if not question_quality["is_valid"]:
-        return {
-            "type": "error",
-            "error": question_quality["reason"],
-            "suggestions": ["Please provide a more complete question"]
-        }
-    
-    # Get db_type
-    db_type = payload.get("db_type", "postgresql")
-    
-    # Generate new SQL
-    try:
-        sql, engine_used = generate_sql_with_tracking(question, schema, db_type)
-    except RuntimeError:
-        return {"type": "error", "error": "SQL generation is currently unavailable"}
-    
-    # Calculate REALISTIC confidence
-    confidence = calculate_realistic_confidence(sql, question, schema)
-    
-    # Generate suggestions
-    suggestions = generate_improvement_suggestions(sql, question, confidence)
-    
-    return {
-        "type": "sql",
-        "sql": sql,
-        "engine": engine_used,
-        "confidence": confidence,
-        "suggestions": suggestions
-    }
+def regenerate_sql(payload: dict):
+    result = generate_query(payload)
+    if result.get("sql"):
+        result["suggestions"] = suggestions_for(result["sql"], payload["question"])
+    return result
 
 
 def validate_question_quality(question: str) -> dict:
@@ -506,7 +434,7 @@ def validate_question_quality(question: str) -> dict:
         }
     
     # No verbs or keywords
-    sql_keywords = ['show', 'get', 'find', 'list', 'count', 'sum', 'avg', 'what', 'how', 'which']
+    sql_keywords = ['average', 'maximum', 'minimum', 'total', 'mean', 'show', 'get', 'find', 'list', 'count', 'sum', 'avg', 'what', 'how', 'which']
     has_keyword = any(kw in question.lower() for kw in sql_keywords)
     
     if not has_keyword:
@@ -518,85 +446,9 @@ def validate_question_quality(question: str) -> dict:
     return {"is_valid": True}
 
 
-def calculate_realistic_confidence(sql: str, question: str, schema: str) -> float:
-    """
-    Calculate REALISTIC confidence score (not inflated)
-    """
-    if sql.lower().strip() == "select 1 where 1=0;":
-        return 0.0
-
-    score = 0.0 
-    
-    sql_lower = sql.lower()
-    
-    # 1. Basic Structure (Max 30%)
-    if sql_lower.startswith('select'):
-        score += 0.15
-        if 'from' in sql_lower:
-            score += 0.15
-
-    # 2. Schema Validation (Max 30%)
-    if schema:
-        schema_tables = {
-            line.split("(")[0].strip().lower()
-            for line in schema.split("\n")
-            if line.strip() and "(" in line
-        }
-        used_tables = extract_tables_from_sql(sql)
-        
-        # Valid table check
-        if used_tables and used_tables.issubset(schema_tables):
-            score += 0.30
-        else:
-            score -= 0.30  # Heavy penalty for hallucinated tables
-            
-        # JOIN Check
-        if len(used_tables) > 1:
-            if 'join' in sql_lower and 'on' in sql_lower:
-                score += 0.10
-            else:
-                score -= 0.20  # Missing JOIN for multiple tables
-
-    # 3. Question Alignment & Specificity (Max 30%)
-    if 'where' in sql_lower or 'group by' in sql_lower:
-        score += 0.15
-        
-    if 'limit' in sql_lower:
-        score += 0.10
-        
-    # Check if words from question appear in SQL (rough alignment)
-    question_words = set(re.findall(r'\b\w+\b', question.lower()))
-    sql_words = set(re.findall(r'\b\w+\b', sql_lower))
-    
-    # Ignore common stop words for overlap
-    stop_words = {'show', 'me', 'the', 'what', 'is', 'how', 'many', 'list', 'all'}
-    meaningful_q_words = question_words - stop_words
-    
-    if meaningful_q_words:
-        overlap = meaningful_q_words.intersection(sql_words)
-        if overlap:
-            score += 0.05
-            
-    # 4. Complexity & formatting penalties
-    if sql_lower.count('join') > 3:
-        score -= 0.15  # Extremely complex joins usually mean trouble in 1B params
-    if "select *" in sql_lower:
-        score -= 0.10  # Penalize lazy selecting
-
-    return max(0.0, min(score, 1.0))
-
-
-def generate_improvement_suggestions(sql: str, question: str, confidence: float) -> list:
-    """
-    Generate HELPFUL improvement suggestions
-    """
+def suggestions_for(sql, question):
     suggestions = []
-    
-    # Low confidence
-    if confidence < 0.5:
-        suggestions.append("⚠️ Low confidence - Review SQL carefully before executing")
-    elif confidence < 0.7:
-        suggestions.append("💡 Medium confidence - Double-check the SQL matches your intent")
+    sql = sql.lower()
     
     # Missing best practices
     if "limit" not in sql.lower():
@@ -620,4 +472,8 @@ if __name__ == "__main__":
     print("🚀 Starting SchemaSense API")
     print("📍 URL: http://localhost:8000")
     print("📖 Docs: http://localhost:8000/docs")
-    uvicorn.run(app, host="0.0.0.0", port=8000)
+    uvicorn.run(app, host="127.0.0.1", port=8000)
+
+
+
+

@@ -20,6 +20,10 @@ import base64
 import os
 from io import BytesIO
 
+api = requests.Session()
+if os.getenv("SCHEMASENSE_API_KEY"):
+    api.headers["Authorization"] = "Bearer " + os.environ["SCHEMASENSE_API_KEY"]
+
 # Read backend URL from environment variable (set on Render), fallback to localhost for local dev
 API_BASE = os.getenv("API_BASE_URL", "http://localhost:8000").rstrip("/")
 
@@ -216,7 +220,7 @@ def show_connection_page():
         if st.button("Use Demo Database", use_container_width=True, type="primary"):
             with st.spinner("Connecting to demo database..."):
                 try:
-                    res = requests.post(
+                    res = api.post(
                         f"{API_BASE}/connect_db",
                         json={"demo": True},
                         timeout=20
@@ -228,7 +232,7 @@ def show_connection_page():
                         st.session_state.demo_connected = True
                         st.session_state.connection_type = "demo"
                         st.session_state.connection_id = None
-                        st.session_state.db_type = "postgresql"
+                        st.session_state.db_type = "sqlite"
                         st.session_state.schema_text = data.get("schema_text", "")
                         st.session_state.schema_struct = data.get("schema_struct", {})
                         st.session_state.schema_last_fetched = time.time()
@@ -267,7 +271,7 @@ def show_connection_page():
                 else:
                     with st.spinner("Connecting..."):
                         try:
-                            res = requests.post(
+                            res = api.post(
                                 f"{API_BASE}/connect_db",
                                 json={"connection_string": conn_str},
                                 timeout=20
@@ -307,7 +311,7 @@ def show_connection_page():
                     
                     with st.spinner("Connecting..."):
                         try:
-                            res = requests.post(
+                            res = api.post(
                                 f"{API_BASE}/connect_db",
                                 json={"connection_string": conn_str},
                                 timeout=20
@@ -349,7 +353,7 @@ def show_connection_page():
                     
                     with st.spinner("Connecting..."):
                         try:
-                            res = requests.post(
+                            res = api.post(
                                 f"{API_BASE}/connect_db",
                                 json={"connection_string": conn_str},
                                 timeout=20
@@ -387,7 +391,7 @@ def show_connection_page():
                     
                     with st.spinner("Connecting..."):
                         try:
-                            res = requests.post(
+                            res = api.post(
                                 f"{API_BASE}/connect_db",
                                 json={"connection_string": conn_str},
                                 timeout=20
@@ -422,7 +426,7 @@ def show_connection_page():
     
     with st.spinner("Loading demo preview..."):
         try:
-            demo_resp = requests.get(f"{API_BASE}/demo_preview", timeout=15)
+            demo_resp = api.get(f"{API_BASE}/demo_preview", timeout=15)
             if demo_resp.status_code == 200:
                 data = demo_resp.json()
                 
@@ -516,7 +520,7 @@ def show_main_page():
         if st.session_state.demo_connected:
             st.subheader("📂 Demo Data Preview")
             try:
-                demo_resp = requests.get(f"{API_BASE}/demo_preview", timeout=15).json()
+                demo_resp = api.get(f"{API_BASE}/demo_preview", timeout=15).json()
                 if demo_resp.get("success"):
                     for table, info in demo_resp["tables"].items():
                         with st.expander(f"📊 {table}", expanded=False):
@@ -578,7 +582,7 @@ def show_main_page():
     # Suggested Queries (from backend - demo-specific)
     if st.session_state.demo_connected:
         try:
-            suggest_resp = requests.get(f"{API_BASE}/suggest_queries", timeout=10).json()
+            suggest_resp = api.get(f"{API_BASE}/suggest_queries", timeout=10).json()
             if suggest_resp.get("success") and suggest_resp.get("queries"):
                 st.markdown("**💡 Suggested Queries (based on demo database):**")
                 suggest_cols = st.columns(min(len(suggest_resp["queries"]), 5))
@@ -649,7 +653,7 @@ def show_main_page():
                     if st.session_state.connection_id:
                         payload["connection_id"] = st.session_state.connection_id
                     
-                    response = requests.post(
+                    response = api.post(
                         f"{API_BASE}/generate",
                         json=payload,
                         timeout=30
@@ -686,11 +690,12 @@ def show_main_page():
                 payload = {
                     "question": st.session_state.last_question,
                     "schema": st.session_state.schema_text,
+                    "connection_id": st.session_state.connection_id,
                     "previous_sql": st.session_state.generated_sql,
                     "db_type": st.session_state.db_type
                 }
                 
-                response = requests.post(
+                response = api.post(
                     f"{API_BASE}/regenerate_sql",
                     json=payload,
                     timeout=30
@@ -700,9 +705,12 @@ def show_main_page():
                 if result.get("sql"):
                     st.session_state.generated_sql = result["sql"]
                     st.session_state.engine_used = result.get("engine", "AI")
-                    st.session_state.sql_confidence = result.get("confidence", 0.5)
+                    st.session_state.sql_confidence = None
                     st.session_state.sql_suggestions = result.get("suggestions", [])
+                    st.session_state.execution_result = None
                     st.success("✅ SQL regenerated!")
+                else:
+                    st.error(result.get("error", "Regeneration failed"))
                     st.rerun()
             
             except Exception as e:
@@ -720,7 +728,7 @@ def show_main_page():
                 if st.session_state.connection_id:
                     payload["connection_id"] = st.session_state.connection_id
                 
-                res = requests.post(
+                res = api.post(
                     f"{API_BASE}/execute",
                     json=payload,
                     timeout=30
@@ -732,7 +740,7 @@ def show_main_page():
                     
                     # Get data summary
                     try:
-                        summary_resp = requests.post(
+                        summary_resp = api.post(
                             f"{API_BASE}/summarize_data",
                             json={"data": execute_result.get("data", [])},
                             timeout=10
@@ -830,7 +838,7 @@ def show_main_page():
             with col_export1:
                 if st.button("📥 Export to CSV", use_container_width=True):
                     try:
-                        export_resp = requests.post(
+                        export_resp = api.post(
                             f"{API_BASE}/export_csv",
                             json={
                                 "data": exec_data.get("data", []),
