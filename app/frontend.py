@@ -10,7 +10,10 @@ SchemaSense Frontend - Production Version
 Natural Language to SQL Analytics Platform
 """
 
+from pathlib import Path
+
 import streamlit as st
+import streamlit.components.v1 as components
 import requests
 import pandas as pd
 import time
@@ -28,8 +31,8 @@ if os.getenv("SCHEMASENSE_API_KEY"):
 API_BASE = os.getenv("API_BASE_URL", "http://localhost:8000").rstrip("/")
 
 st.set_page_config(
-    page_title="SchemaSense - Production NL2SQL",
-    page_icon="🚀",
+    page_title="SchemaSense · Query studio",
+    page_icon="◩",
     layout="wide",
     initial_sidebar_state="expanded"
 )
@@ -38,52 +41,17 @@ st.set_page_config(
 # Custom CSS for better UX + RESPONSIVE DESIGN
 st.markdown("""
 <style>
-    /* Responsive font sizes */
-    .main-header {
-        font-size: clamp(1.5rem, 4vw, 2.5rem);  /* Scales with viewport */
-        font-weight: 700;
-        color: #1f77b4;
-    }
-    
-    /* Streamlit title responsive */
-    h1 {
-        font-size: clamp(1.5rem, 3vw, 2rem) !important;
-    }
-    
-    h2 {
-        font-size: clamp(1.2rem, 2.5vw, 1.5rem) !important;
-    }
-    
-    h3 {
-        font-size: clamp(1rem, 2vw, 1.25rem) !important;
-    }
-    
-    /* Responsive text */
-    p, li, .stMarkdown {
-        font-size: clamp(0.875rem, 1.5vw, 1rem) !important;
-    }
-    
-    /* Button text responsive */
-    .stButton button {
-        font-size: clamp(0.75rem, 1.5vw, 0.875rem) !important;
-    }
-    
-    /* Input text responsive */
-    .stTextInput input {
-        font-size: clamp(0.875rem, 1.5vw, 1rem) !important;
-    }
-    
-    /* Confidence scores */
-    .confidence-high { color: #2ecc71; font-weight: bold; }
-    .confidence-medium { color: #f39c12; font-weight: bold; }
-    .confidence-low { color: #e74c3c; font-weight: bold; }
-    
-    /* Responsive containers */
-    @media (max-width: 768px) {
-        .stColumn {
-            min-width: 100% !important;
-        }
-    }
+    .stApp { background:#f6f6f1; color:#18192b }
+    .block-container {max-width:1240px; padding-top:3rem}
+    h1,h2,h3 {letter-spacing:-.045em}
+    h1 {font-size:clamp(36px,4vw,60px)!important}
+    [data-testid="stColumn"] > div {padding:12px}
+    [data-testid="stButton"] button {border-radius:10px; font-weight:600}
+    button[kind="primary"] {background:#5646ea;border-color:#5646ea;color:white}
+    .ss-intro {padding:28px 30px; background:#17182c; color:white; border-radius:18px;
+        background-image:radial-gradient(ellipse at 100% 100%,#493aa5,transparent 65%)}
+    .ss-intro span {color:#c6bbff;letter-spacing:2px;font:600 13px monospace}
+    .ss-intro h1 {color:white;padding:8px 0}
 </style>
 """, unsafe_allow_html=True)
 
@@ -206,17 +174,17 @@ def download_csv(df, filename="query_results.csv"):
 def show_connection_page():
     """Landing page with dropdown DB selector + working demo preview"""
     
-    st.title("SchemaSense — Connect a Database")
-    st.markdown("Choose a demo database or connect your own database (Postgres, MySQL, SQLite).")
-    st.write("**Demo DB**: pre-populated sample database to play with (SELECT queries only).")
-    
+    st.markdown("""<div class="ss-intro"><span>SCHEMASENSE &nbsp; / &nbsp; QUERY STUDIO</span>
+    <h1>Ask a question. Check the SQL.</h1>
+    Start with the music catalogue or connect your own database.</div>""", unsafe_allow_html=True)
+    st.write("")
     # Two-column layout
     col1, col2 = st.columns([1, 1])
     
     # LEFT COLUMN: Demo Database
     with col1:
-        st.subheader("🎯 Demo Database")
-        st.write("Explore with sample data")
+        st.subheader("Music catalogue")
+        st.write("Try “Average track duration” on a synthetic SQLite dataset.")
         if st.button("Use Demo Database", use_container_width=True, type="primary"):
             with st.spinner("Connecting to demo database..."):
                 try:
@@ -248,7 +216,7 @@ def show_connection_page():
     
     # RIGHT COLUMN: Custom Database
     with col2:
-        st.subheader("🔌 Connect Your Database")
+        st.subheader("Your database")
         
         # DROPDOWN to select connection method
         connection_method = st.selectbox(
@@ -466,8 +434,8 @@ def show_connection_page():
 def show_main_page():
     """Main query interface with full features"""
     
-    st.title("📊 SchemaSense: Natural Language to SQL")
-    st.markdown("**Ask questions → Generate SQL → Execute → Visualize**")
+    st.title("Query studio")
+    st.markdown("Review the SQL before running it. Check the result against your question.")
     
     # ============ SIDEBAR ============
     with st.sidebar:
@@ -575,7 +543,7 @@ def show_main_page():
     question = st.text_input(
         "💬 Ask anything about your data",
         value=st.session_state.last_question,
-        placeholder="e.g., Show me top 10 artists by track count",
+        placeholder="e.g., Average track duration",
         help="Describe what you want in plain English"
     )
     
@@ -924,7 +892,12 @@ def show_main_page():
 
 # ================= ROUTING =================
 
-if st.session_state.page == "connect":
+view = st.radio("Workspace", ["Query studio", "Counterexample lab"], horizontal=True,
+                label_visibility="collapsed")
+if view == "Counterexample lab":
+    lab = Path(__file__).resolve().parents[1] / "docs" / "index.html"
+    components.html(lab.read_text(), height=1060, scrolling=True)
+elif st.session_state.page == "connect":
     show_connection_page()
 elif st.session_state.page == "main":
     show_main_page()

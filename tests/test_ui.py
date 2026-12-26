@@ -23,3 +23,7 @@ def test_demo_ui(monkeypatch):
         click("Generate SQL")
         click("Execute Query")
         assert page.session_state["execution_result"]["data"] == [{"milliseconds": 195000}]
+        page.radio[0].set_value("Counterexample lab").run()
+        assert not page.exception
+        assert page.get("iframe") or page.get("html")
+

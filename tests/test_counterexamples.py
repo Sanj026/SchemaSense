@@ -1,6 +1,7 @@
 from math import comb
+from pathlib import Path
 
-from app.counterexamples import experiment
+from app.counterexamples import experiment, render
 
 
 def test_exhaustive_search():
@@ -15,3 +16,7 @@ def test_exhaustive_search():
     assert lookup[0, 2][2] == [25, 40]
     witnesses = [ids for ids, values in cases if all(a != b for a, b in values[:-1])]
     assert min(map(len, witnesses)) == 4
+
+
+def test_published_lab_matches_sqlite():
+    assert Path("docs/index.html").read_text().strip() == render().strip()
