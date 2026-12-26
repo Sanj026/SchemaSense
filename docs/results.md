@@ -27,6 +27,6 @@ Streamlit AppTest drove the offline demo through FastAPI TestClient, including g
 
 ## Live model pilot
 
-With a dedicated spend-limited OpenRouter key, run `python -m app.model_study --models MODEL_A MODEL_B`. This sends 16 synthetic requests with no retries. Enforce spending at the provider. The runner itself cannot cap billing. It emits one JSON report per model. Missing usage or cost stays null. Run only in an isolated environment for model-generated SQL.
+With a free OpenRouter key, run `python -m app.model_study --models MODEL_A:free MODEL_B:free`. This sends 16 synthetic requests with no retries. Only model IDs ending in `:free` are accepted, so the runner rejects paid models before making a request. It emits one JSON report per model. Missing usage or cost stays null. Run only in an isolated environment for model-generated SQL.
 
 Four development cases estimate correctness by aggregate-check outcome using Laplace smoothing. Four separate test questions score those estimates with mean squared probability error (Brier score). Each candidate must match the scalar reference on three data variants. The split shares one synthetic schema. It is too small for reliable calibration or claims about unseen databases. Fixture tests validate the runner only. No live results or energy measurements are available.

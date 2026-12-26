@@ -1,4 +1,4 @@
-"""Small synthetic pilot. Use a dedicated provider key with a hard spending limit."""
+"""Small synthetic pilot using explicitly free OpenRouter models."""
 import argparse
 import json
 import os
@@ -73,6 +73,8 @@ def study(model, ask):
 
 
 def ask_provider(model, question):
+    if not model.endswith(":free"):
+        raise ValueError("Only explicitly free model IDs ending in :free are accepted")
     response = requests.post("https://openrouter.ai/api/v1/chat/completions",
         headers={"Authorization": "Bearer " + os.environ["OPENROUTER_API_KEY"]},
         json={"model": model, "temperature": 0, "max_tokens": 128,
@@ -86,6 +88,8 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--models", nargs=2, required=True)
     args = parser.parse_args()
+    if any(not model.endswith(":free") for model in args.models):
+        parser.error("Every model ID must end in :free")
     load_dotenv()
     for model in args.models:
         print(json.dumps(study(model, ask_provider)), flush=True)

@@ -29,6 +29,7 @@ load_dotenv()
 # Configuration
 AI_ENGINE = os.getenv("AI_ENGINE", "openrouter")
 OPENROUTER_API_KEY = os.getenv("OPENROUTER_API_KEY")
+OPENROUTER_MODEL = os.getenv("OPENROUTER_MODEL", "")
 
 print(f"🤖 AI Engine configured: {AI_ENGINE}")
 
@@ -166,6 +167,9 @@ Return ONLY valid {db_type.upper()} SQL.
 def generate_with_openrouter(question: str, schema: str, db_type: str = "postgresql") -> str:
     """Generate SQL using OpenRouter with automatic retries on failure"""
 
+    if not OPENROUTER_API_KEY or not OPENROUTER_MODEL.endswith(":free"):
+        raise ValueError("Configure a key and an explicitly free model ID")
+
     prompt = build_sql_prompt(question, schema, db_type)
 
     try:
@@ -176,7 +180,7 @@ def generate_with_openrouter(question: str, schema: str, db_type: str = "postgre
                 "Content-Type": "application/json"
             },
             json={
-                "model": "anthropic/claude-3-haiku",
+                "model": OPENROUTER_MODEL,
                 "messages": [
                     {
                         "role": "system",

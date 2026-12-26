@@ -16,7 +16,7 @@ SCHEMASENSE_OFFLINE=1 python -m uvicorn app.main:app --host 127.0.0.1
 
 In another terminal run `.venv/bin/streamlit run app/frontend.py --server.address 127.0.0.1`. Choose **Use Demo Database** and ask “Average track duration” (195000 milliseconds), “How many artists are there?” (2), or “Show best artists” (requires clarification).
 
-The offline grammar handles lists, counts and a few aggregates. For broader generation install `requirements.txt`, configure `OPENROUTER_API_KEY` in your environment and restart without offline mode. OpenRouter receives questions and schema information. Local Prem fallback may download weights. Provider availability and inference quality remain unverified.
+The offline grammar handles lists, counts and a few aggregates. For broader generation install `requirements.txt`, configure `OPENROUTER_API_KEY` and an `OPENROUTER_MODEL` ID ending in `:free`, then restart without offline mode. The application rejects paid model IDs. OpenRouter receives questions and schema information. Local Prem fallback may download weights. Provider availability and inference quality remain unverified.
 
 ## Evidence and limits
 
