@@ -1,5 +1,26 @@
 # When does a valid query give the wrong answer?
 
+## The four-row experiment
+
+The local pilot below exposed a false positive. Counting distinct unpaid customers happened to return the number of repeat buyers. We used this failure to ask how much test data it takes to expose that error alongside four other common mistakes.
+
+We enumerated every multiset of up to five orders over two customers, two prices ($10 and $40) and two payment states. Repeated rows represent separate purchases. There are eight row types, so for n orders there are C(n+7,7) multisets. For sizes zero through five this gives 1, 8, 36, 120, 330 and 792 databases. SQLite ran each scalar query on each database. A pair disagrees when the returned values differ, with two NULLs treated as equal.
+
+| Question | Databases exposing error | Reference on example | Candidate on example |
+| --- | ---: | ---: | ---: |
+| Repeat buyers | 539 | 2 | 1 |
+| Paid revenue | 1,161 | 50 | 70 |
+| Average order size | 1,036 | 17.5 | 40 |
+| Unique paying buyers | 741 | 1 | 2 |
+| Orders worth at least $40 | 1,161 | 1 | 0 |
+| Control, count orders vs non-null customers | 0 | 4 | 4 |
+
+The example has two unpaid $10 orders from Ada and two paid orders from Bo worth $10 and $40. Of the 330 four-row databases, 54 distinguish every erroneous pair simultaneously. None of the 165 smaller databases do. At five rows the count rises to 192 of 792. Even at that size, most fixtures hide at least one error.
+
+These counts weight each multiset equally. They are not estimates of production error rates. We selected the queries by hand after reviewing the pilot. The control agrees because customer is non-null. Generalisation to other schemas, query families and realistic purchase distributions remains open.
+
+Run `python -m app.counterexamples > lab-copy.html` and open the copy locally. The [generator](../app/counterexamples.py) contains every query. A regression test checks the minimum and regenerates the published HTML for comparison.
+
 Run `python -m app.benchmark` at commit 0a51194 with the development dependencies. The experiment uses hand-authored SQL with known labels. No model is sampled.
 
 ## Aggregate consistency

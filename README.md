@@ -1,5 +1,17 @@
 # SchemaSense
 
+**How small can a database be and still expose five different SQL mistakes?**
+
+One local model answered “How many customers ordered more than once?” by counting people with unpaid orders. On our original fixture, both queries returned one. We nearly gave the model credit.
+
+The [Counterexample Lab](docs/index.html) lets you change the orders and see when the answers diverge. Download the HTML file and open it in a browser, or choose **Counterexample lab** in Streamlit. No account, database server or model download is required for the standalone file.
+
+![Query comparison and interactive map of all 1,287 datasets](docs/lab-preview.png)
+
+We ran 12 SQL statements on each of 1,287 synthetic databases. **54 four-row datasets exposed all five errors. No smaller dataset did.** This minimum applies to the five selected query pairs and the stated domain. [See the method and results](docs/results.md).
+
+## Query studio
+
 Explore a database in plain English, inspect the generated SQL and run a bounded query. The FastAPI service supports a synthetic SQLite demo and SQLAlchemy connections. Streamlit provides query review, charts and CSV export.
 
 ## Try the offline demo
