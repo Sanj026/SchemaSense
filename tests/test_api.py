@@ -1,4 +1,5 @@
 from fastapi.testclient import TestClient
+
 from app.main import app
 from app.services.answer import consistent
 
@@ -23,8 +24,10 @@ def test_aggregate():
 
 def test_expiry_and_capacity():
     from unittest.mock import Mock
-    from app.services.connections import Registry
+
     import pytest
+
+    from app.services.connections import Registry
 
     now = [0]
     registry = Registry(ttl=5, capacity=1, clock=lambda: now[0])

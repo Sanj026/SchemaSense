@@ -21,8 +21,9 @@ def test_server(variable, monkeypatch):
             rows = execute_read_query(engine, "SELECT current_setting('transaction_read_only') AS mode")
             assert rows[0]["mode"] == "on"
         else:
-            from sqlalchemy.exc import DBAPIError
             import uuid
+
+            from sqlalchemy.exc import DBAPIError
             table = "ss_check_" + uuid.uuid4().hex
             with engine.begin() as conn:
                 conn.exec_driver_sql(f"CREATE TABLE {table} (n INT)")

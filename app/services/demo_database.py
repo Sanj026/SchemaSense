@@ -1,5 +1,6 @@
 """Deterministic, synthetic in-memory demonstration database."""
 from functools import lru_cache
+
 from sqlalchemy import create_engine, event
 from sqlalchemy.pool import QueuePool
 

@@ -1,7 +1,7 @@
 """Conservative SQL policy for the query API."""
 import sqlglot
-from sqlglot import exp
 from sqlalchemy import text
+from sqlglot import exp
 
 
 def validate_read_query(sql: str, dialect: str) -> None:

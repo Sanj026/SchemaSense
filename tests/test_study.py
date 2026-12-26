@@ -1,5 +1,6 @@
-from app.model_study import CASES, ask_local, ask_provider, check, study
 import pytest
+
+from app.model_study import CASES, ask_local, ask_provider, check, study
 
 
 def test_study_without_network():
