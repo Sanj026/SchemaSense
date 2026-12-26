@@ -27,6 +27,31 @@ Streamlit AppTest drove the offline demo through FastAPI TestClient, including g
 
 ## Live model pilot
 
+For a local run, start Ollama and pull two models such as `qwen2.5-coder:0.5b`
+and `qwen2.5-coder:1.5b`. Then run
+`python -m app.model_study --local --models qwen2.5-coder:0.5b qwen2.5-coder:1.5b`.
+This path requires no account or API key. It uses local CPU and disk resources.
+
 With a free OpenRouter key, run `python -m app.model_study --models MODEL_A:free MODEL_B:free`. This sends 16 synthetic requests with no retries. Only model IDs ending in `:free` are accepted, so the runner rejects paid models before making a request. It emits one JSON report per model. Missing usage or cost stays null. Run only in an isolated environment for model-generated SQL.
 
-Four development cases estimate correctness by aggregate-check outcome using Laplace smoothing. Four separate test questions score those estimates with mean squared probability error (Brier score). Each candidate must match the scalar reference on three data variants. The split shares one synthetic schema. It is too small for reliable calibration or claims about unseen databases. Fixture tests validate the runner only. No live results or energy measurements are available.
+Four development cases estimate correctness by aggregate-check outcome using Laplace smoothing. Four separate test questions score those estimates with mean squared probability error (Brier score). Each candidate must match the scalar reference on three data variants. The split shares one synthetic schema. It is too small for reliable calibration or claims about unseen databases.
+
+## Local model results
+
+Two Ollama models ran in a local Docker container on Apple Silicon. The corrected
+pilot used eight prompts per model, with four development questions and four test
+questions. Each SQL answer was checked on three synthetic databases that varied
+amounts, customers and payment flags. One run produced:
+
+| Model | Test correct | All correct | Test Brier score | Median response | Total tokens |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| qwen2.5-coder:0.5b | 2/4 | 4/8 | 0.198 | 0.239 s | 576 |
+| qwen2.5-coder:1.5b | 1/4 | 2/8 | 0.194 | 0.460 s | 564 |
+
+Both had zero API charges. These eight-question results cannot establish
+which model performs better on new schemas. In the 1.5B run, several outputs
+queried a nonexistent `schema` table. The 0.5B run made aggregation and
+grouping errors. A previous fixture incorrectly marked one customer-count
+query correct because its rows did not vary enough. The table uses the
+corrected fixture. There was no energy measurement. Four test cases cannot
+establish calibrated confidence.

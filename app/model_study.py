@@ -2,6 +2,7 @@
 import argparse
 import json
 import os
+import re
 import sqlite3
 import time
 
@@ -24,12 +25,17 @@ CASES = [
 
 
 def check(sql, reference):
-    for amounts in [(2, 5, 9), (17, 13, 6), (0, 0, 3)]:
+    scenarios = [
+        ((2, 5, 9), ("a", "a", "b"), (0, 0, 1)),
+        ((17, 13, 6, 2), ("a", "b", "c", "d"), (1, 0, 1, 0)),
+        ((0, 0, 3, 11), ("a", "a", "a", "b"), (0, 1, 1, 1)),
+    ]
+    for amounts, customers, paid in scenarios:
         db = sqlite3.connect(":memory:")
         try:
             db.execute("CREATE TABLE " + SCHEMA)
             db.executemany("INSERT INTO orders VALUES (?,?,?,?)",
-                           zip(range(1, 4), "aab", amounts, (0, 0, 1)))
+                           zip(range(1, len(amounts) + 1), customers, amounts, paid))
             db.execute("PRAGMA query_only=ON")
             db.setlimit(sqlite3.SQLITE_LIMIT_LENGTH, 100000)
             deadline = time.monotonic() + 0.5
@@ -53,6 +59,9 @@ def study(model, ask):
         latency = time.monotonic() - start
         usage = response.get("usage") or {}
         sql = response["choices"][0]["message"]["content"].strip()
+        fenced = re.fullmatch(r"```(?:sql|sqlite)?\s*\n([\s\S]*?)\n```", sql, re.IGNORECASE)
+        if fenced:
+            sql = fenced.group(1).strip()
         valid = correct = False
         try:
             valid = consistent(question, sql, "sqlite")
@@ -84,12 +93,28 @@ def ask_provider(model, question):
     return response.json()
 
 
+def ask_local(model, question):
+    """Use the local Ollama API without a cloud account."""
+    response = requests.post("http://127.0.0.1:11434/api/chat",
+        json={"model": model, "stream": False,
+              "options": {"temperature": 0, "num_predict": 128},
+              "messages": [{"role": "user", "content":
+                  f"Return only SQLite SELECT SQL. Schema {SCHEMA}. {question}"}]},
+        timeout=180)
+    response.raise_for_status()
+    payload = response.json()
+    return {"choices": [{"message": {"content": payload["message"]["content"]}}],
+            "usage": {"total_tokens": payload.get("prompt_eval_count", 0)
+                      + payload.get("eval_count", 0), "cost": 0}}
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--models", nargs=2, required=True)
+    parser.add_argument("--local", action="store_true", help="Use local Ollama models")
     args = parser.parse_args()
-    if any(not model.endswith(":free") for model in args.models):
+    if not args.local and any(not model.endswith(":free") for model in args.models):
         parser.error("Every model ID must end in :free")
     load_dotenv()
     for model in args.models:
-        print(json.dumps(study(model, ask_provider)), flush=True)
+        print(json.dumps(study(model, ask_local if args.local else ask_provider)), flush=True)
